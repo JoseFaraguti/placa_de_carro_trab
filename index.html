@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Leitor de Placas - OpenCV e OCR</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <header>
+    <h1>Leitor de Placas</h1>
+    <p>Atividade 03 - OpenCV e OCR</p>
+  </header>
+
+  <main>
+    <section class="cartao">
+      <div class="camera">
+        <video id="camera" autoplay playsinline muted></video>
+        <div class="guia"></div>
+      </div>
+      <p id="status">Carregando...</p>
+      <div class="botoes">
+        <button id="btnCapturar" disabled>Capturar</button>
+        <label class="botao secundario">
+          Abrir foto
+          <input type="file" id="arquivo" accept="image/*" hidden>
+        </label>
+      </div>
+      <label class="auto">
+        <input type="checkbox" id="automatico" disabled>
+        Leitura automática
+      </label>
+    </section>
+
+    <section class="cartao">
+      <h2>Resultado</h2>
+      <div class="placa">
+        <div class="faixa">BRASIL</div>
+        <div id="placaTexto">-------</div>
+      </div>
+      <p id="placaInfo"></p>
+    </section>
+
+    <section class="cartao">
+      <h2>Entradas registradas</h2>
+      <ul id="historico"></ul>
+    </section>
+
+    <section class="cartao">
+      <h2>Etapas do processamento</h2>
+
+      <h3>1. Pré-processamento</h3>
+      <div class="etapas">
+        <figure><canvas id="etapa-original"></canvas><figcaption>Imagem capturada</figcaption></figure>
+        <figure><canvas id="etapa-cinza"></canvas><figcaption>Escala de cinza</figcaption></figure>
+        <figure><canvas id="etapa-contraste"></canvas><figcaption>Ajuste de contraste (CLAHE)</figcaption></figure>
+        <figure><canvas id="etapa-ruido"></canvas><figcaption>Redução de ruído (mediana)</figcaption></figure>
+        <figure><canvas id="etapa-passabaixa"></canvas><figcaption>Passa-baixa (Gaussiano)</figcaption></figure>
+        <figure><canvas id="etapa-passaalta"></canvas><figcaption>Passa-alta</figcaption></figure>
+      </div>
+
+      <h3>2. Localização da placa</h3>
+      <div class="etapas">
+        <figure><canvas id="etapa-bordas"></canvas><figcaption>Detecção de bordas (Canny)</figcaption></figure>
+        <figure><canvas id="etapa-regioes"></canvas><figcaption>Regiões com texto</figcaption></figure>
+        <figure><canvas id="etapa-contornos"></canvas><figcaption>Contornos / placa encontrada</figcaption></figure>
+        <figure><canvas id="etapa-recorte"></canvas><figcaption>Recorte da placa</figcaption></figure>
+      </div>
+
+      <h3>3. Reconhecimento dos caracteres</h3>
+      <div class="etapas">
+        <figure><canvas id="etapa-binaria"></canvas><figcaption>Binarização (Otsu)</figcaption></figure>
+        <figure><canvas id="etapa-segmentacao"></canvas><figcaption>Segmentação dos caracteres</figcaption></figure>
+        <figure><canvas id="etapa-ocr"></canvas><figcaption>Imagem enviada ao OCR</figcaption></figure>
+      </div>
+    </section>
+  </main>
+
+  <canvas id="captura" hidden></canvas>
+
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="placa.js"></script>
+  <script src="app.js"></script>
+  <script async src="https://docs.opencv.org/4.10.0/opencv.js" onload="opencvCarregou()"></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+# Leitor de Placas - OpenCV e OCR
+
+Atividade 03 da disciplina de Computação Gráfica e Processamento de Imagem.
+
+A ideia é simular uma câmera na entrada de um estacionamento: o celular captura a imagem do carro,
+o programa localiza a placa e converte os caracteres em texto (ex: `FJB4E12`). Cada leitura válida
+fica registrada com o horário em "Entradas registradas".
+
+Roda direto no navegador, sem instalar nada:
+
+- [OpenCV.js](https://docs.opencv.org/4.10.0/opencv.js) para o processamento da imagem
+- [Tesseract.js](https://github.com/naptha/tesseract.js) para o OCR
+
+## Etapas
+
+**1. Pré-processamento**
+- conversão para escala de cinza
+- ajuste de contraste com CLAHE (equalização de histograma adaptativa)
+- redução de ruído com filtro de mediana
+- filtro passa-baixa (Gaussiano 5x5)
+- filtro passa-alta (kernel `[-1 -1 -1; -1 8 -1; -1 -1 -1]`)
+
+**2. Localização da placa**
+- detecção de bordas com Canny
+- busca de contornos com 4 lados e proporção parecida com a da placa (40 x 13 cm, mais ou menos 3:1)
+- busca de regiões com bastante detalhe (passa-alta + fechamento morfológico), para quando a borda da placa não aparece
+- recorte da região, com correção de perspectiva quando os 4 cantos são encontrados
+- se nada for encontrado, usa a área do retângulo guia que aparece na tela
+
+**3. Reconhecimento dos caracteres**
+- realce (imagem + passa-alta) e binarização com Otsu
+- segmentação dos caracteres por contornos, filtrando por altura, proporção e alinhamento
+  (isso tira a faixa azul, o "BRASIL", a bandeira, o QR code e a moldura)
+- OCR só da linha de caracteres, aceitando apenas A-Z e 0-9
+- correção pelo formato da placa: Mercosul `AAA0A00` ou antiga `AAA0000`
+  (ex: se vier `0` numa posição que só pode ser letra, vira `O`)
+
+Todas as etapas aparecem na página, em "Etapas do processamento".
+
+## Como usar
+
+1. Abrir o site no celular e permitir o acesso à câmera.
+2. Enquadrar a placa dentro do retângulo tracejado.
+3. Tocar em **Capturar**, ou marcar **Leitura automática** para ele ficar analisando sozinho.
+
+Também dá para usar uma foto já tirada em **Abrir foto**.
+
+Dicas: boa iluminação, placa de frente e ocupando boa parte do retângulo.
+
+## Publicar no GitHub Pages
+
+1. Criar um repositório público no GitHub.
+2. Enviar os arquivos `index.html`, `estilo.css`, `app.js`, `placa.js` e este `README.md`
+   (dá para arrastar direto em "Add file > Upload files").
+3. Em **Settings > Pages**, escolher **Deploy from a branch**, branch `main`, pasta `/ (root)` e salvar.
+4. Depois de 1 ou 2 minutos o site fica em `https://SEU-USUARIO.github.io/NOME-DO-REPOSITORIO/`.
+
+A câmera só funciona em HTTPS (o GitHub Pages já é) ou em `localhost`.
+Abrindo o `index.html` direto do computador a câmera pode não funcionar, mas o "Abrir foto" funciona.
+
+## Integrantes
+
+-
+-
+-
