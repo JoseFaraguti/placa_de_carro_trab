@@ -70,9 +70,3 @@ Dicas: boa iluminação, placa de frente e ocupando boa parte do retângulo.
 
 A câmera só funciona em HTTPS (o GitHub Pages já é) ou em `localhost`.
 Abrindo o `index.html` direto do computador a câmera pode não funcionar, mas o "Abrir foto" funciona.
-
-## Integrantes
-
--
--
--
