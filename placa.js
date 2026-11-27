@@ -199,29 +199,33 @@ function recortar(src, cand, fator) {
 }
 
 function segmentar(placa) {
+  // cinza normal e canal minimo (letra colorida da Mercosul fica escura no fundo branco)
   const cinza = new cv.Mat();
   cv.cvtColor(placa, cinza, cv.COLOR_RGBA2GRAY);
+  const fontes = [cinza, canalMinimo(placa)];
 
   // realce (imagem + passa-alta) pra deixar a borda das letras mais nitida
   const k = cv.matFromArray(3, 3, cv.CV_32F, [0, -1, 0, -1, 5, -1, 0, -1, 0]);
-  const realce = new cv.Mat();
-  cv.filter2D(cinza, realce, cv.CV_8U, k);
-  k.delete();
-  cinza.delete();
 
   // fica com a binarizacao que forma a linha mais parecida com placa
   let escolhida = null;
-  for (const bin of binarizacoes(realce)) {
-    const caixas = acharCaracteres(bin);
-    const nota = caixas.length ? notaTrecho(caixas, bin.cols, bin.rows) : -99;
-    if (!escolhida || nota > escolhida.nota) {
-      if (escolhida) escolhida.binaria.delete();
-      escolhida = { binaria: bin, caixas, nota };
-    } else {
-      bin.delete();
+  for (const fonte of fontes) {
+    const realce = new cv.Mat();
+    cv.filter2D(fonte, realce, cv.CV_8U, k);
+    for (const bin of binarizacoes(realce)) {
+      const caixas = acharCaracteres(bin);
+      const nota = caixas.length ? notaTrecho(caixas, bin.cols, bin.rows) : -99;
+      if (!escolhida || nota > escolhida.nota) {
+        if (escolhida) escolhida.binaria.delete();
+        escolhida = { binaria: bin, caixas, nota };
+      } else {
+        bin.delete();
+      }
     }
+    realce.delete();
   }
-  realce.delete();
+  fontes.forEach(m => m.delete());
+  k.delete();
 
   const { binaria, caixas } = escolhida;
   const mercosul = temFaixaAzul(placa, caixas);
@@ -270,6 +274,22 @@ function segmentar(placa) {
   redim.delete();
 
   return { binaria, desenho, limpa, caixas, qtd: caixas.length, mercosul };
+}
+
+// menor valor entre R, G e B de cada pixel
+function canalMinimo(placa) {
+  const canais = new cv.MatVector();
+  cv.split(placa, canais);
+  const r = canais.get(0);
+  const g = canais.get(1);
+  const b = canais.get(2);
+  const a = canais.get(3);
+  const minimo = new cv.Mat();
+  cv.min(r, g, minimo);
+  cv.min(minimo, b, minimo);
+  [r, g, b, a].forEach(m => m.delete());
+  canais.delete();
+  return minimo;
 }
 
 // letra escura em fundo claro ou clara em fundo escuro (placa vermelha):

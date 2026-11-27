@@ -10,6 +10,9 @@ const automatico = document.getElementById('automatico');
 const placaTexto = document.getElementById('placaTexto');
 const placaInfo = document.getElementById('placaInfo');
 const historico = document.getElementById('historico');
+const zoomCaixa = document.getElementById('zoomCaixa');
+const zoom = document.getElementById('zoom');
+const zoomValor = document.getElementById('zoomValor');
 
 let opencvPronto = false;
 let ocr = null;
@@ -99,11 +102,35 @@ async function abrirCamera() {
     });
     await video.play().catch(e => console.warn('play:', e));
     estadoCamera = 'ok';
+    try {
+      configurarZoom(stream.getVideoTracks()[0]);
+    } catch (e) {
+      console.warn('zoom:', e);
+    }
   } catch (e) {
     console.warn('camera:', e);
     estadoCamera = 'erro';
   }
   verificarPronto();
+}
+
+// zoom da camera, so aparece se o aparelho permitir
+function configurarZoom(track) {
+  const cap = track && track.getCapabilities ? track.getCapabilities() : {};
+  if (!cap.zoom) return;
+
+  zoom.min = cap.zoom.min;
+  zoom.max = cap.zoom.max;
+  zoom.step = cap.zoom.step || 0.1;
+  zoom.value = track.getSettings().zoom || cap.zoom.min;
+  zoomValor.textContent = Number(zoom.value).toFixed(1) + 'x';
+  zoomCaixa.hidden = false;
+
+  zoom.addEventListener('input', () => {
+    zoomValor.textContent = Number(zoom.value).toFixed(1) + 'x';
+    track.applyConstraints({ advanced: [{ zoom: Number(zoom.value) }] })
+      .catch(e => console.warn('zoom:', e));
+  });
 }
 
 function capturarFrame() {
@@ -184,6 +211,13 @@ async function analisar(canvas) {
 }
 
 function escolherLeitura(tentativas) {
+  // se algum recorte viu a faixa azul, e Mercosul (vale tambem pros recortes que so pegaram a parte branca)
+  if (tentativas.some(t => t.seg.mercosul && t.seg.qtd >= 5)) {
+    for (const t of tentativas) {
+      if (!t.seg.mercosul) t.leitura = corrigirPlaca(t.textoOCR, t.seg.qtd, true);
+    }
+  }
+
   const validas = tentativas.filter(t => t.leitura.valida);
 
   // nenhuma valida: a que segmentou mais perto de 7 caracteres
@@ -194,15 +228,7 @@ function escolherLeitura(tentativas) {
 
   // as letras da placa sao o maior texto dela
   const maior = Math.max(...validas.map(t => t.alturaLetra));
-  let grandes = validas.filter(t => t.alturaLetra >= maior * 0.75);
-
-  // se algum recorte viu a faixa azul, e Mercosul
-  if (grandes.some(t => t.seg.mercosul)) {
-    for (const t of grandes) {
-      if (!t.seg.mercosul) t.leitura = corrigirPlaca(t.textoOCR, t.seg.qtd, true);
-    }
-    grandes = grandes.filter(t => t.leitura.valida);
-  }
+  const grandes = validas.filter(t => t.alturaLetra >= maior * 0.75);
 
   // votacao, empate fica com a maior confianca
   const votos = {};

@@ -126,6 +126,28 @@ button:disabled {
   height: 18px;
 }
 
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 0.95rem;
+}
+
+.zoom[hidden] {
+  display: none;
+}
+
+.zoom input {
+  flex: 1;
+}
+
+#zoomValor {
+  min-width: 3em;
+  text-align: right;
+  font-family: monospace;
+}
+
 .placa {
   max-width: 360px;
   margin: 0 auto;
