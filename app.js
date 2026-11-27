@@ -75,7 +75,7 @@ function verificarPronto() {
 
 async function abrirCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    // acontece fora de HTTPS ou dentro de navegador de app (WhatsApp, Instagram...)
+    // fora de https ou em navegador de app (whatsapp, instagram)
     console.warn('camera: getUserMedia indisponivel');
     estadoCamera = 'erro';
     verificarPronto();
@@ -92,8 +92,7 @@ async function abrirCamera() {
       audio: false
     });
     video.srcObject = stream;
-    // espera o primeiro quadro; se o play automatico for bloqueado,
-    // o video volta a tocar no clique de Capturar
+    // se o autoplay for bloqueado o video volta no clique de Capturar
     await new Promise(ok => {
       if (video.readyState >= 1) ok();
       else video.addEventListener('loadedmetadata', ok, { once: true });
@@ -130,8 +129,7 @@ async function analisar(canvas) {
   const tentativas = [];
 
   try {
-    // a localizacao roda na imagem reduzida (mais rapido), mas o recorte da placa
-    // sai da imagem original, que tem mais resolucao nas letras
+    // localiza na imagem reduzida, mas recorta da original (mais resolucao)
     original = cv.imread(canvas);
     img = redimensionar(original);
     const fator = original.cols / img.cols;
@@ -139,9 +137,7 @@ async function analisar(canvas) {
 
     pre = preProcessar(img);
     const candidatos = localizarPlaca(img, pre);
-    // le os melhores candidatos (e o retangulo guia por ultimo) e fica com a melhor leitura.
-    // nao para na primeira leitura valida: o nome da cidade ou outro texto do carro
-    // as vezes tambem fecha o formato, mas as letras da placa sao sempre as maiores
+    // le todos os candidatos (e o retangulo guia), o nome da cidade tambem pode fechar o formato
     const tentar = candidatos.slice(0, automatico.checked ? 3 : 5);
     const guia = candidatos[candidatos.length - 1];
     if (!tentar.includes(guia)) tentar.push(guia);
@@ -187,23 +183,20 @@ async function analisar(canvas) {
   }
 }
 
-// escolhe a leitura final entre os recortes lidos
 function escolherLeitura(tentativas) {
   const validas = tentativas.filter(t => t.leitura.valida);
 
-  // nenhuma fechou o formato: mostra a que segmentou algo mais parecido com 7 caracteres
+  // nenhuma valida: a que segmentou mais perto de 7 caracteres
   if (!validas.length) {
     const notaIncerta = t => notaLinha(t.seg.caixas) * 20 + Math.min(t.leitura.texto.length, 7) * 10 + t.confianca;
     return tentativas.reduce((a, b) => (notaIncerta(b) > notaIncerta(a) ? b : a));
   }
 
-  // as letras da placa sao o maior texto dela: descarta leituras de letra bem menor
-  // (nome da cidade, "BRASIL", adesivo)
+  // as letras da placa sao o maior texto dela
   const maior = Math.max(...validas.map(t => t.alturaLetra));
   let grandes = validas.filter(t => t.alturaLetra >= maior * 0.75);
 
-  // se algum recorte pegou a faixa azul, a placa e Mercosul (5o caractere e letra),
-  // mesmo nos recortes que pegaram so a parte branca
+  // se algum recorte viu a faixa azul, e Mercosul
   if (grandes.some(t => t.seg.mercosul)) {
     for (const t of grandes) {
       if (!t.seg.mercosul) t.leitura = corrigirPlaca(t.textoOCR, t.seg.qtd, true);
@@ -211,7 +204,7 @@ function escolherLeitura(tentativas) {
     grandes = grandes.filter(t => t.leitura.valida);
   }
 
-  // votacao entre os recortes; empate fica com a maior confianca do OCR
+  // votacao, empate fica com a maior confianca
   const votos = {};
   for (const t of grandes) votos[t.leitura.texto] = (votos[t.leitura.texto] || 0) + 1;
   return grandes.reduce((a, b) => {
@@ -240,7 +233,6 @@ function mostrarResultado(t, tempo) {
     placaInfo.textContent = 'Leitura incerta. Tente chegar mais perto ou melhorar a iluminação.';
     placaInfo.className = 'erro';
   } else {
-    // no modo automatico mostra o que esta lendo, pra saber que esta funcionando
     statusTxt.textContent = 'Procurando placa... ' + (leitura.texto ? `(lendo "${leitura.texto}")` : '(nada legível ainda)');
   }
 

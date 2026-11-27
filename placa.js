@@ -61,8 +61,7 @@ function preProcessar(img) {
 
 function localizarPlaca(img, p) {
   const areaTotal = img.cols * img.rows;
-  // a placa precisa ter um tamanho minimo pra dar pra ler as letras
-  // (isso tambem descarta parafusos, farol, logotipo etc)
+  // descarta parafuso, farol, logotipo etc
   const larguraMin = img.cols * 0.12;
   const porBorda = [];
   const porRegiao = [];
@@ -138,7 +137,7 @@ function localizarPlaca(img, p) {
 
   const lista = [];
 
-  // foto que ja e so a placa (recortada): a imagem inteira e a primeira tentativa
+  // foto que ja e so a placa
   const propImagem = img.cols / img.rows;
   if (propImagem > 1.9 && propImagem < 5.5) {
     lista.push({ rect: { x: 0, y: 0, width: img.cols, height: img.rows }, inteira: true });
@@ -154,20 +153,19 @@ function localizarPlaca(img, p) {
   return lista;
 }
 
-// mesma posicao do retangulo tracejado do css (.guia): 80% da largura, proporcao 3:1, centralizado
+// mesma posicao do .guia do css
 function retanguloGuia(largura, altura) {
   const gw = Math.round(largura * 0.8);
   const gh = Math.min(altura, Math.round(gw / 3));
   return { x: Math.round(largura * 0.1), y: Math.round((altura - gh) / 2), width: gw, height: gh };
 }
 
-// recorta do "src" (imagem na resolucao original) o candidato achado na imagem reduzida
 // fator = largura original / largura reduzida
 function recortar(src, cand, fator) {
   const saida = new cv.Mat();
 
   if (cand.pontos) {
-    // abre um pouco os cantos pra nao cortar letra encostada na borda
+    // abre um pouco os cantos pra nao cortar letra
     const pts = ordenarPontos(cand.pontos);
     const cx = pts.reduce((s, q) => s + q.x, 0) / 4;
     const cy = pts.reduce((s, q) => s + q.y, 0) / 4;
@@ -211,8 +209,7 @@ function segmentar(placa) {
   k.delete();
   cinza.delete();
 
-  // testa algumas binarizacoes e fica com a que forma a linha de caracteres
-  // mais parecida com uma placa
+  // fica com a binarizacao que forma a linha mais parecida com placa
   let escolhida = null;
   for (const bin of binarizacoes(realce)) {
     const caixas = acharCaracteres(bin);
@@ -236,7 +233,7 @@ function segmentar(placa) {
     cv.rectangle(desenho, new cv.Point(c.x, c.y), new cv.Point(c.x + c.width, c.y + c.height), [0, 200, 0, 255], 2);
   }
 
-  // monta uma imagem so com os caracteres, sem faixa azul, borda, nome da cidade etc
+  // monta uma imagem so com os caracteres, sem faixa azul, borda etc
   const soLetras = cv.Mat.zeros(H, W, cv.CV_8UC1);
   let area = new cv.Rect(0, 0, W, H);
   if (caixas.length >= 3) {
@@ -247,7 +244,6 @@ function segmentar(placa) {
       de.delete();
       para.delete();
     }
-    // corta so a linha dos caracteres, com uma folga em volta
     const alt = mediana(caixas.map(c => c.height));
     const x1 = Math.max(0, Math.min(...caixas.map(c => c.x)) - Math.round(alt * 0.3));
     const y1 = Math.max(0, Math.min(...caixas.map(c => c.y)) - Math.round(alt * 0.2));
@@ -259,7 +255,7 @@ function segmentar(placa) {
   }
   cv.bitwise_not(soLetras, soLetras);
 
-  // deixa as letras sempre com a mesma altura pro OCR
+  // letras sempre com a mesma altura pro OCR
   const linha = soLetras.roi(area);
   const altLetra = caixas.length >= 3 ? mediana(caixas.map(c => c.height)) : H * 0.6;
   const escala = ALTURA_LETRA_OCR / altLetra;
@@ -276,11 +272,8 @@ function segmentar(placa) {
   return { binaria, desenho, limpa, caixas, qtd: caixas.length, mercosul };
 }
 
-// a placa pode ter letra escura em fundo claro (Mercosul, cinza antiga) ou letra clara
-// em fundo escuro (vermelha, preta), entao testa as duas polaridades:
-// - Otsu (limiar unico pra imagem toda)
-// - Otsu + abertura morfologica (separa letra encostada na moldura ou em outra letra)
-// - limiar adaptativo (limiar local; ajuda quando o recorte pega parte do carro)
+// letra escura em fundo claro ou clara em fundo escuro (placa vermelha):
+// otsu, otsu + abertura (solta a letra da moldura) e limiar adaptativo
 function binarizacoes(realce) {
   const H = realce.rows;
   const lista = [];
@@ -326,7 +319,7 @@ function temFaixaAzul(placa, caixas) {
   const hsv = new cv.Mat();
   cv.cvtColor(roi, rgb, cv.COLOR_RGBA2RGB);
   cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV);
-  // azul no HSV do OpenCV: matiz ~100-130 (escala 0-180), saturado
+  // azul no hsv do opencv (matiz vai de 0 a 180)
   const baixo = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [95, 80, 40, 0]);
   const alto = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [130, 255, 255, 255]);
   const azul = new cv.Mat();
@@ -336,14 +329,12 @@ function temFaixaAzul(placa, caixas) {
   return fracao > 0.3;
 }
 
-// acha as manchas brancas da imagem binaria que podem ser caracteres
 function acharCaracteres(bin) {
   const H = bin.rows;
   const W = bin.cols;
   const contornos = new cv.MatVector();
   const hierarquia = new cv.Mat();
-  // RETR_CCOMP separa em 2 niveis: contorno externo de cada mancha e os buracos dela
-  // (miolo do O, B, 8...). Os buracos nao interessam.
+  // RETR_CCOMP pra ignorar os buracos (miolo do O, B, 8)
   cv.findContours(bin, contornos, hierarquia, cv.RETR_CCOMP, cv.CHAIN_APPROX_SIMPLE);
   const hier = hierarquia.data32S;
 
@@ -354,7 +345,7 @@ function acharCaracteres(bin) {
     const r = cv.boundingRect(c);
     c.delete();
     const prop = r.height / r.width;
-    // prop baixa ainda pode ser duas letras grudadas
+    // prop baixa pode ser duas letras grudadas
     if (r.height > H * 0.15 && r.height < H * 0.95 && r.width > W * 0.01 && r.width < W * 0.3 &&
         prop > 0.3 && prop < 12) {
       caixas.push(r);
@@ -366,9 +357,8 @@ function acharCaracteres(bin) {
   return melhorLinha(caixas, W, H);
 }
 
-// os caracteres da placa tem praticamente a mesma altura e ficam na mesma linha.
-// monta cada linha possivel, quebra nos espacos grandes (texto do carro do lado da placa)
-// e fica com o trecho mais parecido com uma placa e mais perto do centro do recorte
+// os caracteres tem a mesma altura e ficam alinhados; quebra a linha nos espacos
+// grandes e fica com o trecho mais parecido com placa e mais central
 function melhorLinha(caixas, W, H) {
   let melhor = [];
   let melhorNota = -Infinity;
@@ -393,8 +383,7 @@ function melhorLinha(caixas, W, H) {
   return melhor;
 }
 
-// letra grudada num parafuso, na moldura ou no friso fica mais alta que as outras.
-// se ela cobre a linha inteira e tem largura de letra, entra so a parte que esta na linha
+// letra grudada em parafuso ou moldura: entra so a parte que esta na linha
 function completarLinha(grupo, caixas) {
   if (grupo.length < 3) return grupo.slice().sort((a, b) => a.x - b.x);
   const topo = mediana(grupo.map(c => c.y));
@@ -415,8 +404,7 @@ function completarLinha(grupo, caixas) {
   return grupo.concat(extras).sort((a, b) => a.x - b.x);
 }
 
-// entre as letras da placa o espaco e pequeno; um espaco maior que a altura da letra
-// separa a placa de outro texto na mesma altura
+// espaco maior que a altura da letra separa a placa de outro texto
 function separarTrechos(linha) {
   if (linha.length < 2) return [linha];
   const alt = mediana(linha.map(c => c.height));
@@ -429,7 +417,7 @@ function separarTrechos(linha) {
   return trechos;
 }
 
-// quantidade de caracteres manda; a distancia ate o centro so desempata
+// a distancia ate o centro so desempata
 function notaTrecho(trecho, W, H) {
   const x1 = trecho[0].x;
   const x2 = trecho[trecho.length - 1].x + trecho[trecho.length - 1].width;
@@ -469,14 +457,10 @@ function desenharLocalizacao(img, candidatos, escolhido) {
 function corrigirPlaca(textoOCR, qtdCaracteres, mercosul) {
   const limpo = textoOCR.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-  // placa tem 7 caracteres; uma linha bem maior que isso e outro texto
-  // (nome da cidade, adesivo, letreiro), nao a placa
+  // linha bem maior que 7 e outro texto (cidade, adesivo)
   const parecePlaca = limpo.length <= 9 && qtdCaracteres >= 5 && qtdCaracteres <= 9;
 
-  // testa cada sequencia de 7 caracteres e fica com a que fecha o formato de placa
-  // trocando menos letra/numero (ex: em "EXAFZ7722" o certo e "AFZ7722", sem troca,
-  // e nao "XAF2772", que precisou trocar Z por 2). Mais de 2 trocas e chute demais
-  // (ex: "POLICIA" viraria "POL1C14").
+  // fica com a sequencia de 7 que fecha o formato com menos trocas (no maximo 2)
   let melhor = null;
   for (let i = 0; parecePlaca && i + 7 <= limpo.length; i++) {
     const trecho = limpo.substr(i, 7);
@@ -491,7 +475,7 @@ function corrigirPlaca(textoOCR, qtdCaracteres, mercosul) {
 }
 
 // 3 primeiras sao letras, a 4a e as 2 ultimas sao numeros
-// a 5a e letra na Mercosul e numero na antiga; se a faixa azul nao foi vista, fica como veio
+// a 5a e letra na Mercosul; sem a faixa azul fica como veio
 function ajustarPosicoes(t, mercosul) {
   let s = '';
   for (let i = 0; i < 7; i++) {
@@ -503,7 +487,7 @@ function ajustarPosicoes(t, mercosul) {
   return s;
 }
 
-// altura (em pixels da imagem original) que corresponde a 1 pixel do recorte
+// pixels da imagem original por pixel do recorte
 function escalaRecorte(cand, fator, recorte) {
   if (cand.pontos) return (cand.rect.height * 1.08 * fator) / recorte.rows;
   const margem = cand.guia || cand.inteira ? 1 : 1.5;
