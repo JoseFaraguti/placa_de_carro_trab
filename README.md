@@ -24,16 +24,24 @@ Roda direto no navegador, sem instalar nada:
 - detecção de bordas com Canny
 - busca de contornos com 4 lados e proporção parecida com a da placa (40 x 13 cm, mais ou menos 3:1)
 - busca de regiões com bastante detalhe (passa-alta + fechamento morfológico), para quando a borda da placa não aparece
-- recorte da região, com correção de perspectiva quando os 4 cantos são encontrados
-- se nada for encontrado, usa a área do retângulo guia que aparece na tela
+- descarte de regiões pequenas demais (parafusos, farol, logotipo)
+- recorte da região na imagem em resolução original, com correção de perspectiva quando os 4 cantos são encontrados
+- a área do retângulo guia da tela sempre entra como mais uma tentativa
 
 **3. Reconhecimento dos caracteres**
-- realce (imagem + passa-alta) e binarização com Otsu
-- segmentação dos caracteres por contornos, filtrando por altura, proporção e alinhamento
-  (isso tira a faixa azul, o "BRASIL", a bandeira, o QR code e a moldura)
+- realce (imagem + passa-alta) e binarização de três jeitos, nas duas polaridades
+  (letra escura em fundo claro e letra clara em fundo escuro, como na placa vermelha):
+  Otsu, Otsu + abertura morfológica (separa letra encostada na moldura) e limiar adaptativo
+- segmentação dos caracteres por contornos, filtrando por altura, proporção e alinhamento,
+  e quebrando a linha nos espaços grandes (isso tira a faixa azul, o "BRASIL", o nome da cidade,
+  a moldura e textos do carro ao lado da placa)
+- detecção da faixa azul acima das letras para saber se a placa é Mercosul
 - OCR só da linha de caracteres, aceitando apenas A-Z e 0-9
 - correção pelo formato da placa: Mercosul `AAA0A00` ou antiga `AAA0000`
-  (ex: se vier `0` numa posição que só pode ser letra, vira `O`)
+  (ex: se vier `0` numa posição que só pode ser letra, vira `O`), escolhendo o trecho
+  que precisa de menos trocas
+- cada região candidata é lida e a resposta final sai das leituras válidas de letra maior,
+  por votação
 
 Todas as etapas aparecem na página, em "Etapas do processamento".
 

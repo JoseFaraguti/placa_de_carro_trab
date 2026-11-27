@@ -74,13 +74,31 @@ function verificarPronto() {
 }
 
 async function abrirCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    // acontece fora de HTTPS ou dentro de navegador de app (WhatsApp, Instagram...)
+    console.warn('camera: getUserMedia indisponivel');
+    estadoCamera = 'erro';
+    verificarPronto();
+    return;
+  }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        advanced: [{ focusMode: 'continuous' }] // ignorado onde nao tem suporte
+      },
       audio: false
     });
     video.srcObject = stream;
-    await video.play();
+    // espera o primeiro quadro; se o play automatico for bloqueado,
+    // o video volta a tocar no clique de Capturar
+    await new Promise(ok => {
+      if (video.readyState >= 1) ok();
+      else video.addEventListener('loadedmetadata', ok, { once: true });
+    });
+    await video.play().catch(e => console.warn('play:', e));
     estadoCamera = 'ok';
   } catch (e) {
     console.warn('camera:', e);
@@ -106,41 +124,49 @@ async function analisar(canvas) {
   if (!automatico.checked) statusTxt.textContent = 'Processando...';
 
   const inicio = performance.now();
+  let original = null;
   let img = null;
   let pre = null;
-  let melhor = null;
+  const tentativas = [];
 
   try {
-    const original = cv.imread(canvas);
+    // a localizacao roda na imagem reduzida (mais rapido), mas o recorte da placa
+    // sai da imagem original, que tem mais resolucao nas letras
+    original = cv.imread(canvas);
     img = redimensionar(original);
-    original.delete();
+    const fator = original.cols / img.cols;
     mostrar('etapa-original', img);
 
     pre = preProcessar(img);
     const candidatos = localizarPlaca(img, pre);
-    // tenta os melhores candidatos (e o retangulo guia por ultimo)
-    // ate uma leitura bater com o formato de placa
-    const tentar = candidatos.slice(0, automatico.checked ? 2 : 4);
+    // le os melhores candidatos (e o retangulo guia por ultimo) e fica com a melhor leitura.
+    // nao para na primeira leitura valida: o nome da cidade ou outro texto do carro
+    // as vezes tambem fecha o formato, mas as letras da placa sao sempre as maiores
+    const tentar = candidatos.slice(0, automatico.checked ? 3 : 5);
     const guia = candidatos[candidatos.length - 1];
     if (!tentar.includes(guia)) tentar.push(guia);
 
     for (const cand of tentar) {
-      const recorte = recortar(img, cand);
-      const seg = segmentar(recorte);
+      const recorte = recortar(original, cand, fator);
+      let seg;
+      try {
+        seg = segmentar(recorte);
+      } catch (e) {
+        recorte.delete();
+        throw e;
+      }
+      const t = { cand, recorte, seg };
+      tentativas.push(t);
       mostrar('etapa-ocr', seg.limpa);
 
       const { data } = await ocr.recognize(document.getElementById('etapa-ocr'));
-      const tentativa = { cand, recorte, seg, leitura: corrigirPlaca(data.text), confianca: data.confidence };
-
-      if (!melhor || nota(tentativa) > nota(melhor)) {
-        if (melhor) liberar(melhor);
-        melhor = tentativa;
-      } else {
-        liberar(tentativa);
-      }
-      if (melhor.leitura.valida) break;
+      t.textoOCR = data.text;
+      t.confianca = data.confidence;
+      t.leitura = corrigirPlaca(data.text, seg.qtd, seg.mercosul);
+      t.alturaLetra = seg.qtd ? mediana(seg.caixas.map(c => c.height)) * escalaRecorte(cand, fator, recorte) : 0;
     }
 
+    const melhor = escolherLeitura(tentativas);
     desenharLocalizacao(img, candidatos, melhor.cand);
     mostrar('etapa-recorte', melhor.recorte);
     mostrar('etapa-binaria', melhor.seg.binaria);
@@ -153,15 +179,45 @@ async function analisar(canvas) {
     const msg = typeof e === 'number' ? cv.exceptionFromPtr(e).msg : e.message;
     statusTxt.textContent = 'Erro no processamento: ' + msg;
   } finally {
-    if (melhor) liberar(melhor);
+    tentativas.forEach(liberar);
     if (pre) Object.values(pre).forEach(m => m.delete());
     if (img) img.delete();
+    if (original) original.delete();
     ocupado = false;
   }
 }
 
-function nota(t) {
-  return (t.leitura.valida ? 1000 : 0) + Math.min(t.leitura.texto.length, 7) * 10 + t.confianca;
+// escolhe a leitura final entre os recortes lidos
+function escolherLeitura(tentativas) {
+  const validas = tentativas.filter(t => t.leitura.valida);
+
+  // nenhuma fechou o formato: mostra a que segmentou algo mais parecido com 7 caracteres
+  if (!validas.length) {
+    const notaIncerta = t => notaLinha(t.seg.caixas) * 20 + Math.min(t.leitura.texto.length, 7) * 10 + t.confianca;
+    return tentativas.reduce((a, b) => (notaIncerta(b) > notaIncerta(a) ? b : a));
+  }
+
+  // as letras da placa sao o maior texto dela: descarta leituras de letra bem menor
+  // (nome da cidade, "BRASIL", adesivo)
+  const maior = Math.max(...validas.map(t => t.alturaLetra));
+  let grandes = validas.filter(t => t.alturaLetra >= maior * 0.75);
+
+  // se algum recorte pegou a faixa azul, a placa e Mercosul (5o caractere e letra),
+  // mesmo nos recortes que pegaram so a parte branca
+  if (grandes.some(t => t.seg.mercosul)) {
+    for (const t of grandes) {
+      if (!t.seg.mercosul) t.leitura = corrigirPlaca(t.textoOCR, t.seg.qtd, true);
+    }
+    grandes = grandes.filter(t => t.leitura.valida);
+  }
+
+  // votacao entre os recortes; empate fica com a maior confianca do OCR
+  const votos = {};
+  for (const t of grandes) votos[t.leitura.texto] = (votos[t.leitura.texto] || 0) + 1;
+  return grandes.reduce((a, b) => {
+    const dif = votos[b.leitura.texto] - votos[a.leitura.texto] || b.confianca - a.confianca;
+    return dif > 0 ? b : a;
+  });
 }
 
 function liberar(t) {
@@ -183,6 +239,9 @@ function mostrarResultado(t, tempo) {
     placaTexto.textContent = leitura.texto || '-------';
     placaInfo.textContent = 'Leitura incerta. Tente chegar mais perto ou melhorar a iluminação.';
     placaInfo.className = 'erro';
+  } else {
+    // no modo automatico mostra o que esta lendo, pra saber que esta funcionando
+    statusTxt.textContent = 'Procurando placa... ' + (leitura.texto ? `(lendo "${leitura.texto}")` : '(nada legível ainda)');
   }
 
   if (!automatico.checked) verificarPronto();
@@ -215,6 +274,7 @@ async function lerContinuo() {
 }
 
 btnCapturar.addEventListener('click', () => {
+  if (video.paused) video.play().catch(() => {});
   if (video.videoWidth) analisar(capturarFrame());
 });
 
